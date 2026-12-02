@@ -1,8 +1,5 @@
 # FRIDAY's kitchen
 
-FRIDAY's chat page now talks to my own server, and only my server talks to the model. The key stays on the server. Bad messages get a polite 422, and a busy model gets retries with backoff, then a plain 503.
-
-(Rewrite these lines in your own words: what FRIDAY does now, and which free model it uses.)
 
 ## What is in this folder
 
