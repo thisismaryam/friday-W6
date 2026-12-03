@@ -1,5 +1,12 @@
 # FRIDAY's kitchen
 
+## Project Overview
+
+- `server/server.py`: The FastAPI backend server, containing TODOs referencing the corresponding Week 6 instructional deck.
+- `web/server-reply.js`: Connects the Week 5 frontend to the backend server instead of using `fakeReply` (TODO 8 implements the `fetch` request).
+- `tests/test_server.py`: Server unit tests using a mock model so tests run offline. Each failing test identifies its corresponding TODO.
+- `requirements.txt`: Project dependencies pinned to exact versions.
+- `.github/workflows/tests.yml`: GitHub Actions workflow that runs the test suite offline.
 
 ## What is in this folder
 
