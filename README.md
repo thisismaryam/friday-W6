@@ -1,75 +1,114 @@
-# FRIDAY's kitchen
+# FRIDAY's Kitchen
 
 ## Project Overview
 
-- `server/server.py`: The FastAPI backend server, containing TODOs referencing the corresponding Week 6 instructional deck.
-- `web/server-reply.js`: Connects the Week 5 frontend to the backend server instead of using `fakeReply` (TODO 8 implements the `fetch` request).
-- `tests/test_server.py`: Server unit tests using a mock model so tests run offline. Each failing test identifies its corresponding TODO.
-- `requirements.txt`: Project dependencies pinned to exact versions.
-- `.github/workflows/tests.yml`: GitHub Actions workflow that runs the test suite offline.
+This folder contains the starter backend, frontend bridge, offline tests, and setup files for connecting your Week 5 frontend to a FastAPI server in Week 6:
 
-## What is in this folder
+* **`server/server.py`**: The FastAPI backend ("the kitchen"), with `TODO` comments pointing to the Week 6 instructional deck for each step.
+* **`web/server-reply.js`**: Connects your Week 5 frontend to the backend server instead of `fakeReply` (`TODO 8` implements the `fetch` call).
+* **`tests/test_server.py`**: Unit tests using a mock model so they run offline without hitting the network. Each failing test maps to a `TODO`.
+* **`requirements.txt`**: Dependencies pinned to exact `name==version` entries.
+* **`.github/workflows/tests.yml`**: GitHub Actions workflow that runs the test suite offline.
 
-- `server/server.py`: the kitchen (FastAPI), with TODOs that name the Week 6 deck teaching each step.
-- `web/server-reply.js`: lets your Week 5 page ask your server instead of `fakeReply`. TODO 8 is the `fetch`.
-- `tests/test_server.py`: tests with a fake model, so they never touch the network. Each red test names its TODO.
-- `requirements.txt`: every package pinned to an exact version.
-- `.github/workflows/tests.yml`: runs the tests on GitHub, with the network switched off.
+## Setup & Files to Add
 
-**Copy in your Week 5 page:** your whole `web/` folder (keep this `web/server-reply.js`) and your `tests/test_page.py`. Then:
+Copy your Week 5 files into place: bring over your `web/` folder (keeping this `web/server-reply.js`) and `tests/test_page.py`. Then update your frontend:
 
-1. In `web/index.html`, load the new file before `app.js`: `<script src="server-reply.js" defer></script>`
-2. In `web/app.js`, change `fakeReply(text)` to `serverReply(text)`.
-
-Add your own `PLAN.md` (Part 4), `server/diagram.png`, and your code word in `.converge`.
-
-## Install
-
-Make the project's virtual environment once, switch it on, and install the pinned packages. With uv, as in Week 3:
+1. In `web/index.html`, load `server-reply.js` before `app.js`:
+```html
+<script src="server-reply.js" defer></script>
 
 ```
+
+
+2. In `web/app.js`, replace `fakeReply(text)` with `serverReply(text)`.
+
+Also add your own `PLAN.md` (Part 4), `server/diagram.png`, and your code word in `.converge`.
+
+## Installation
+
+Create a virtual environment once, activate it, and install the pinned dependencies.
+
+Using `uv` (as in Week 3):
+
+```bash
 uv venv
-source .venv/bin/activate          (Windows PowerShell: .venv\Scripts\Activate.ps1)
+source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
 uv pip install -r requirements.txt
-```
-
-Without uv: `python -m venv .venv`, switch it on the same way, then `python -m pip install -r requirements.txt`.
-
-Added a package? Install it, then `uv pip freeze > requirements.txt` (without uv: `pip freeze > requirements.txt`), so every line stays `name==version`. GitHub and our checker install only this file, and our checker takes at most 40 lines. That's why this starter installs `fastapi` and `uvicorn` on their own, not `fastapi[standard]`, whose list is longer.
-
-## Give the kitchen its key
-
-Use the free model you set up in Week 2 (or pick one from the course's **Free options** page), then set three settings in the terminal that runs the server. They last until you close that window. Season 1 (Weeks 2 to 4) called the key `FRIDAY_API_KEY` and the whole address `FRIDAY_URL`; the server reads `MODEL_API_KEY`, and `MODEL_BASE_URL` is the same address without `/chat/completions` on the end.
 
 ```
+
+Using standard `pip`:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+
+```
+
+If you add packages, freeze them so every entry stays pinned as `name==version`:
+
+```bash
+uv pip freeze > requirements.txt     # Without uv: pip freeze > requirements.txt
+
+```
+
+Keep `requirements.txt` lean—our checker reads at most 40 lines, and GitHub installs only this file. That is why this starter lists `fastapi` and `uvicorn` directly instead of `fastapi[standard]`, which pulls in many extra packages.
+
+## Configure Model Credentials
+
+Choose the free model from Week 2 or pick one from the course's **Free options** page, then set these environment variables in the terminal running the server (they stay active until you close that terminal session).
+
+Note the name changes from Season 1 (Weeks 2–4): what used to be `FRIDAY_API_KEY` is now `MODEL_API_KEY`, and `MODEL_BASE_URL` uses the same provider URL without `/chat/completions` at the end.
+
+```bash
 export MODEL_API_KEY="paste-your-key-here"
 export MODEL_BASE_URL="the provider's address from the free options page"
 export FRIDAY_MODEL="a model name your provider lists"
-```
-
-On Windows PowerShell: `$env:MODEL_API_KEY = "paste-your-key-here"`, and the same for the other two. With Ollama on your own computer, leave out the key and the address (Ollama's is the default) and set only `FRIDAY_MODEL`.
-
-## Start it
-
-Two terminals, both in this top folder:
 
 ```
-python -m uvicorn server.server:app --reload       the kitchen, on door 8000
-cd web && python -m http.server 5500               the page, on door 5500
-```
 
-`fastapi dev server/server.py` works only if you install `fastapi[standard]`. This starter installs FastAPI without its command, so `fastapi dev` prints *To use the fastapi command, please install "fastapi[standard]"*: use the `python -m uvicorn` line above.
+On Windows PowerShell:
 
-Open `http://localhost:5500` and press Send. Open `http://localhost:8000/docs` to try each route by hand.
-
-## Run the tests
+```powershell
+$env:MODEL_API_KEY = "paste-your-key-here"
+$env:MODEL_BASE_URL = "the provider's address from the free options page"
+$env:FRIDAY_MODEL = "a model name your provider lists"
 
 ```
+
+If you are running Ollama locally, omit `MODEL_API_KEY` and `MODEL_BASE_URL` (Ollama's default base URL is used automatically) and set only `FRIDAY_MODEL`.
+
+## Running the App
+
+Open two terminals in the project root folder:
+
+```bash
+# Terminal 1: FastAPI server on port 8000
+python -m uvicorn server.server:app --reload
+
+# Terminal 2: Frontend server on port 5500
+cd web && python -m http.server 5500
+
+```
+
+> **Why `uvicorn` instead of `fastapi dev`?** `fastapi dev server/server.py` requires `fastapi[standard]`. Because this starter installs `fastapi` without extras, running `fastapi dev` prints a message asking you to install `fastapi[standard]`. Use `python -m uvicorn` instead.
+
+Once running:
+
+* Open `http://localhost:5500` and click **Send** to test the UI.
+* Open `http://localhost:8000/docs` to test individual API routes interactively.
+
+## Running Tests
+
+Run the test suite from the project root using `python -m pytest` (rather than plain `pytest`) so tests can reliably import `server/server.py`:
+
+```bash
 python -m pytest
+
 ```
 
-Use `python -m pytest`, not plain `pytest`, from this top folder: it lets the tests import `server/server.py`.
+## What's Next
 
-## Next
-
-Week 7: FRIDAY remembers. Tasks and chats move into a database, so a restart no longer wipes them.
+In **Week 7**, FRIDAY gains memory—moving tasks and chat history into a database so restarts no longer wipe your data.
