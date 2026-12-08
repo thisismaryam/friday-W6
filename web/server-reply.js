@@ -19,7 +19,7 @@ async function* serverReply(text, signal) {
     }
 
     const data = await res.json();
-    const words = data.reply.split(" ");
+    const words = (data.reply || "").split(" ");
     for (let i = 0; i < words.length; i++) {
       yield (i === 0 ? "" : " ") + words[i];
       await new Promise((resolve) => setTimeout(resolve, 40));

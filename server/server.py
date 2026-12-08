@@ -1,15 +1,18 @@
 """FRIDAY's kitchen: a small FastAPI server between the chat page and the model."""
-from pydantic import BaseModel, Field
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi import FastAPI, HTTPException
+import http.client
 import json
+import math
 import os
 import random
 import time
 import urllib.error
 import urllib.request
 
-from dotenv import load_dotenv  # <--- ADD THIS LINE
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
 load_dotenv()
 
 app = FastAPI(title="FRIDAY")
@@ -17,16 +20,33 @@ app = FastAPI(title="FRIDAY")
 # TODO 1: CORS so the page on :5500 may call the kitchen on :8000
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5500"],
+    allow_origins=["http://localhost:5500", "http://127.0.0.1:5500"],
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-MODEL_URL = os.environ.get(
-    "MODEL_BASE_URL", "http://localhost:11434/v1").rstrip("/") + "/chat/completions"
+_DEFAULT_BASE_URL = "http://localhost:11434/v1"
+_INITIAL_MODEL_URL = (
+    os.environ.get("MODEL_BASE_URL") or _DEFAULT_BASE_URL
+).rstrip("/") + "/chat/completions"
+MODEL_URL = _INITIAL_MODEL_URL
 TIMEOUT = 10
 BUDGET = 20
+MAX_ATTEMPTS = 10
 RETRYABLE = {429, 500, 502, 503, 504}
+
+
+def _get_model_url():
+    """Return MODEL_URL, re-reading MODEL_BASE_URL unless MODEL_URL was overridden."""
+    if MODEL_URL != _INITIAL_MODEL_URL:
+        return MODEL_URL
+    base = os.environ.get("MODEL_BASE_URL") or _DEFAULT_BASE_URL
+    return base.rstrip("/") + "/chat/completions"
+
+
+def _is_retryable(status):
+    """Return True only for 429 and 5xx statuses."""
+    return status == 429 or 500 <= status <= 599
 
 
 class ChatIn(BaseModel):
@@ -42,10 +62,12 @@ def health():
 
 def call_model(message):
     """One request to the model. Returns (status, reply_text, retry_after)."""
-    body = {"model": os.environ.get("FRIDAY_MODEL", ""), "messages": [
-        {"role": "user", "content": message}]}
+    body = {
+        "model": os.environ.get("FRIDAY_MODEL", ""),
+        "messages": [{"role": "user", "content": message}],
+    }
     request = urllib.request.Request(
-        MODEL_URL,
+        _get_model_url(),
         data=json.dumps(body).encode(),
         headers={
             "Content-Type": "application/json",
@@ -57,16 +79,16 @@ def call_model(message):
         # TODO 5: always pass a timeout
         with urllib.request.urlopen(request, timeout=TIMEOUT) as reply:
             data = json.load(reply)
-        return 200, data["choices"][0]["message"]["content"], None
+        content = data["choices"][0]["message"]["content"]
+        if not isinstance(content, str):
+            return 502, "", None
+        return 200, content, None
     except urllib.error.HTTPError as error:
-        # --- DEBUG PRINT ADDED HERE ---
-        print(f"\n❌ GROQ ERROR: {error.code} - {error.read().decode()}\n")
-        return error.code, "", error.headers.get("Retry-After")
-    except (urllib.error.URLError, TimeoutError) as e:
-        # --- DEBUG PRINT ADDED HERE ---
-        print(f"\n❌ NETWORK ERROR: {e}\n")
+        retry_after = error.headers.get("Retry-After") if error.headers else None
+        return error.code, "", retry_after
+    except (urllib.error.URLError, TimeoutError, OSError, http.client.HTTPException):
         return 504, "", None
-    except (KeyError, IndexError, ValueError):
+    except (KeyError, IndexError, ValueError, TypeError):
         return 502, "", None
 
 
@@ -74,8 +96,10 @@ def wait_seconds(attempt, retry_after=None):
     """How long to wait before the next try."""
     if retry_after is not None:
         try:
-            return float(retry_after)
-        except ValueError:
+            parsed = float(retry_after)
+            if math.isfinite(parsed):
+                return max(0.0, parsed)
+        except (TypeError, ValueError):
             pass
     # TODO 4: exponential backoff with jitter, capped at 30
     return min(30, 2 ** attempt) + random.uniform(0, 1)
@@ -91,7 +115,9 @@ def ask_model(message, sleep=time.sleep):
         # TODO 6: the retry loop
         if status == 200:
             return text
-        if status not in RETRYABLE:
+        if not _is_retryable(status):
+            return None
+        if attempt + 1 >= MAX_ATTEMPTS:
             return None
         wait = wait_seconds(attempt, retry_after)
         if waited + wait > BUDGET or time.monotonic() + wait > deadline:

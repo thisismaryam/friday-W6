@@ -7,6 +7,8 @@ Run them from the top folder of your repo (the one that holds server/ and tests/
 python -m pytest, not plain pytest: it puts the top folder on Python's path, so "from server import server" finds
 server/server.py. Each test names the TODO it is waiting for. Add tests of your own below: the m4 list asks for more.
 """
+import io
+import json
 import urllib.error
 
 from fastapi.testclient import TestClient
@@ -114,3 +116,67 @@ def test_every_model_call_has_a_timeout(monkeypatch):
     status, text, retry_after = server.call_model("hello")
     assert seen.get("timeout"), "TODO 5 in server/server.py: urlopen was called with no timeout, so a silent model could hang FRIDAY forever. Pass timeout=TIMEOUT."
     assert status == 504, f"a call that gets no answer should come back as status 504 (worth retrying), but it was {status}."
+
+
+def test_a_2000_character_message_is_accepted(monkeypatch):
+    monkeypatch.setattr(server, "ask_model", lambda message: "ok")
+    r = client.post("/chat", json={"message": "x" * 2000})
+    assert r.status_code == 200 and r.json() == {"reply": "ok"}
+
+
+def test_5xx_and_timeout_are_retried_until_model_answers(monkeypatch):
+    for transient in (500, 502, 504):
+        call, calls = fake_model((transient, "", None), (200, "recovered", None))
+        monkeypatch.setattr(server, "call_model", call)
+        no_sleep.waits = []
+        reply = server.ask_model("hello", sleep=no_sleep)
+        assert reply == "recovered" and len(calls) == 2
+        assert len(no_sleep.waits) == 1
+
+
+def test_non_retryable_4xx_are_never_retried(monkeypatch):
+    for status in (403, 404):
+        call, calls = fake_model((status, "", None), (200, "too late", None))
+        monkeypatch.setattr(server, "call_model", call)
+        no_sleep.waits = []
+        reply = server.ask_model("hello", sleep=no_sleep)
+        assert reply is None and len(calls) == 1
+        assert no_sleep.waits == []
+
+
+def test_call_model_returns_reply_from_fake_response(monkeypatch):
+    class FakeResponse(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.close()
+
+    payload = json.dumps({"choices": [{"message": {"content": "hello from fake"}}]}).encode()
+    seen = {}
+
+    def fake_urlopen(request, timeout=None):
+        seen["timeout"] = timeout
+        return FakeResponse(payload)
+
+    monkeypatch.setattr(server.urllib.request, "urlopen", fake_urlopen)
+    status, text, retry_after = server.call_model("hello")
+    assert seen.get("timeout")
+    assert (status, text, retry_after) == (200, "hello from fake", None)
+
+
+def test_call_model_handles_http_error_with_retry_after(monkeypatch):
+    def fake_urlopen(request, timeout=None):
+        raise urllib.error.HTTPError(
+            "http://example.invalid/chat/completions",
+            429,
+            "Too Many Requests",
+            {"Retry-After": "4"},
+            io.BytesIO(b"rate limit"),
+        )
+
+    monkeypatch.setattr(server.urllib.request, "urlopen", fake_urlopen)
+    status, text, retry_after = server.call_model("hello")
+    assert status == 429
+    assert text == ""
+    assert retry_after == "4"
